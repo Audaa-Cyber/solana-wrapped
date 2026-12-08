@@ -273,24 +273,32 @@ function aggregateRpc(address: string, txs: Record<string, unknown>[], truncated
 
 async function analyze(address: string): Promise<WrappedResult> {
   const errors: string[] = [];
-  if (process.env.HELIUS_API_KEY) {
+  if (process.env.HELIUS_API_KEY && !isCoolingDown("Helius Enhanced")) {
     try {
       const txs = await fetchHeliusEnhanced(address);
       return aggregateEnhanced(address, txs, txs.length >= MAX_ENHANCED);
     } catch (error) {
+      markProviderFailure("Helius Enhanced", error);
       errors.push("Helius Enhanced: " + (error instanceof Error ? error.message : "unavailable"));
     }
-  } else {
+  } else if (!process.env.HELIUS_API_KEY) {
     errors.push("Helius Enhanced: API key not configured");
+  } else {
+    errors.push("Helius Enhanced: temporarily cooling down after a provider error");
   }
 
   for (const provider of rpcProviders()) {
+    if (isCoolingDown(provider.name)) {
+      errors.push(provider.name + ": temporarily cooling down");
+      continue;
+    }
     try {
       const result = await fetchRpcTransactions(address, provider.url);
       const wrapped = aggregateRpc(address, result.transactions, result.truncated, provider.name);
-      wrapped.warnings = [...errors.map((e) => e.split(":")[0] + " was unavailable; a fallback provider was used."), ...wrapped.warnings];
+      wrapped.warnings = [...errors.map((entry) => entry.split(":")[0] + " was unavailable; a fallback provider was used."), ...wrapped.warnings];
       return wrapped;
     } catch (error) {
+      markProviderFailure(provider.name, error);
       errors.push(provider.name + ": " + (error instanceof Error ? error.message : "unavailable"));
     }
   }
