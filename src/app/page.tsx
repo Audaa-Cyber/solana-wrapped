@@ -45,7 +45,7 @@ export default function Home() {
         setNotice("Your Wrapped was loaded from this device. No blockchain request needed.");
         return;
       }
-      if (cached) { setAnalysis(cached.result); fallbackAvailable = true; }
+      if (cached) { setAnalysis(cached.result); setCacheLabel("Cached on this device · " + new Date(cached.cachedAt).toLocaleString()); fallbackAvailable = true; }
       const response = await fetch("/api/analyze", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ address: wallet, refresh: forceRefresh }),
@@ -140,6 +140,8 @@ export default function Home() {
                 <div className="analysis-bars">{analysis.monthlyActivity.map((count, index) => <div key={index} title={MONTH_LABELS[index] + ": " + count + " transactions"}><i style={{ height: Math.max(3, (count / Math.max(1, ...analysis.monthlyActivity)) * 100) + "%" }} /><small>{MONTH_LABELS[index]}</small></div>)}</div>
               </div>
               {analysis.topActivityTypes.length > 0 && <div className="analysis-types"><span>TOP ACTIVITY</span>{analysis.topActivityTypes.slice(0, 3).map((item) => <b key={item.name}>{item.name.replaceAll("_", " ").toLowerCase()} <i>{item.count}</i></b>)}</div>}
+              {analysis.frequentWallets.length > 0 && <div className="analysis-counterparties"><span>YOUR INNER CIRCLE</span>{analysis.frequentWallets.slice(0, 3).map((wallet) => <div key={wallet.address}><code>{wallet.address.slice(0, 5)}…{wallet.address.slice(-5)}</code><b>{wallet.interactions} interactions</b></div>)}</div>}
+              {(analysis.firstActivity || analysis.lastActivity) && <div className="analysis-dates"><span>FIRST ACTIVITY <b>{analysis.firstActivity ? new Date(analysis.firstActivity).toLocaleDateString() : "—"}</b></span><span>LATEST ACTIVITY <b>{analysis.lastActivity ? new Date(analysis.lastActivity).toLocaleDateString() : "—"}</b></span></div>}
               {analysis.warnings.length > 0 && <div className="analysis-warning"><AlertTriangle size={14} /> <span>{analysis.warnings[0]}</span></div>}
               <div className="analysis-foot"><span>{analysis.source} · {cacheLabel}</span><span>{analysis.truncated ? "PARTIAL HISTORY" : "2026 DATA"}</span></div>
             </section>
