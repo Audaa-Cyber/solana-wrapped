@@ -34,9 +34,11 @@ Helius Enhanced is attempted first; if it fails, configured standard JSON-RPC en
 ## Load protection
 
 - The API deduplicates simultaneous analyses for the same address within one running server instance.
-- A basic per-IP rate limit is applied in the API route.
+- A basic per-IP rate limit is applied in the API route (12 analyses per minute per IP, per running server instance).
+- A bounded in-memory queue allows up to 3 active analyses and 12 waiting analyses per running server instance.
+- Providers returning rate-limit or server errors are temporarily cooled down; the API respects provider `Retry-After` headers when supplied.
 - RPC fallback scans are capped at 500 signatures; Helius Enhanced history is capped at 2,000 transactions per analysis.
-- In-memory rate limiting and deduplication are per server instance. For multi-instance production deployments, add a shared Redis/Upstash limiter, distributed request locks, and a durable queue.
+- In-memory rate limiting, deduplication, provider cooldowns, and the queue are per server instance. For multi-instance production deployments, add a shared Redis/Upstash limiter, distributed request locks, and a durable queue.
 - Provider quotas are not unlimited. Configure and load-test each endpoint before a public launch.
 
 ## Analytics included
