@@ -23,6 +23,7 @@
     "eslint-config-next": "15.5.29",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0"
+    "@types/react-dom": "^19.0.0",
+    "@eslint/eslintrc": "^3.3.1"
   }
 }
