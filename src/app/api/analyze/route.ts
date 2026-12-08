@@ -64,7 +64,10 @@ function validAddress(value: string) {
 
 function rateLimit(ip: string) {
   const now = Date.now();
-  if (ipBuckets.size > 4000) {\n    for (const [key, value] of ipBuckets) if (value.resetAt <= now) ipBuckets.delete(key);\n  }\n  const bucket = ipBuckets.get(ip);
+  if (ipBuckets.size > 4000) {
+    for (const [key, value] of ipBuckets) if (value.resetAt <= now) ipBuckets.delete(key);
+  }
+  const bucket = ipBuckets.get(ip);
   if (!bucket || bucket.resetAt <= now) {
     ipBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
     return true;
