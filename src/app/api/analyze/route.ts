@@ -102,8 +102,8 @@ function isCoolingDown(name: string) {
 function markProviderFailure(name: string, error: unknown) {
   const typed = error as { status?: number; retryAfter?: string | null };
   const status = typed?.status || 0;
-  if (status === 429 || status >= 500) {
-    let delay = status === 429 ? 60_000 : 25_000;
+  if (status === 401 || status === 403 || status === 429 || status >= 500) {
+    let delay = status === 401 || status === 403 ? 10 * 60_000 : status === 429 ? 60_000 : 25_000;
     if (typed.retryAfter) {
       const seconds = Number(typed.retryAfter);
       const dateDelay = Date.parse(typed.retryAfter) - Date.now();
