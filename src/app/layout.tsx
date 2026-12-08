@@ -4,7 +4,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Solana Wrapped 2026",
   description: "Your year on Solana, wrapped. Discover your on-chain story.",
-  metadataBase: new URL("https://solana-wrapped.vercel.app"),
   openGraph: {
     title: "Solana Wrapped 2026",
     description: "Your year on Solana, wrapped.",
