@@ -36,6 +36,7 @@ export default function Home() {
     if (!isValidSolanaAddress(wallet)) { setError("That address doesn't look right. Check it and try again."); return; }
     setError("");
     setLoading(true);
+    let fallbackAvailable = false;
     try {
       const cached = await getCachedResult(wallet);
       if (!forceRefresh && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
@@ -44,7 +45,7 @@ export default function Home() {
         setNotice("Your Wrapped was loaded from this device. No blockchain request needed.");
         return;
       }
-      if (cached) setAnalysis(cached.result);
+      if (cached) { setAnalysis(cached.result); fallbackAvailable = true; }
       const response = await fetch("/api/analyze", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ address: wallet, refresh: forceRefresh }),
@@ -57,7 +58,7 @@ export default function Home() {
       setCacheLabel("Saved on this device · " + new Date().toLocaleString());
       setNotice("Your 2026 Solana Wrapped is ready.");
     } catch (cause) {
-      if (analysis) setNotice("Could not refresh right now. Showing your last saved Wrapped.");
+      if (fallbackAvailable) setNotice("Could not refresh right now. Showing your last saved Wrapped.");
       else setError(cause instanceof Error ? cause.message : "Wallet analysis failed. Try again.");
     } finally { setLoading(false); }
   }
