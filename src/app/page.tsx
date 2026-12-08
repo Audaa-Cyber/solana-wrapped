@@ -55,7 +55,7 @@ export default function Home(){
  function onTouchEnd(e:TouchEvent<HTMLDivElement>){if(!touch.current)return;const t=e.changedTouches[0],dx=t.clientX-touch.current.x,dy=t.clientY-touch.current.y;touch.current=null;if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev();}}
  useEffect(()=>{if(!storyOpen||!active||index===slides.length-1)return;const timer=window.setTimeout(()=>setIndex(i=>i+1),5000);return()=>window.clearTimeout(timer);},[storyOpen,index,slides.length,active]);
  useEffect(()=>{if(!storyOpen)return;const old=document.body.style.overflow;document.body.style.overflow="hidden";const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close();if(e.key==="ArrowRight"||e.key===" "){e.preventDefault();setIndex(i=>Math.min(slides.length-1,i+1));}if(e.key==="ArrowLeft"){e.preventDefault();setIndex(i=>Math.max(0,i-1));}};window.addEventListener("keydown",key);return()=>{document.body.style.overflow=old;window.removeEventListener("keydown",key);};});
- function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();void run();}
+ function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();void run(analysis?.address===address.trim());}
  return <main className="landing">
   <div className="chrome-bg landing-chrome" aria-hidden="true"><div/></div>
   <section className="landing-main">
