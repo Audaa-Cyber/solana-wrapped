@@ -54,8 +54,8 @@ export default function Home() {
       if (!response.ok) throw new Error(payload.error || "Could not analyze this wallet.");
       const result = payload as WrappedResult;
       setAnalysis(result);
-      await saveCachedResult(wallet, result);
-      setCacheLabel("Saved on this device · " + new Date().toLocaleString());
+      const savedLocally = await saveCachedResult(wallet, result);
+      setCacheLabel(savedLocally ? "Saved on this device · " + new Date().toLocaleString() : "Local browser cache unavailable");
       setNotice("Your 2026 Solana Wrapped is ready.");
     } catch (cause) {
       if (fallbackAvailable) setNotice("Could not refresh right now. Showing your last saved Wrapped.");
