@@ -206,7 +206,7 @@ async function fetchRpcTransactions(address: string, url: string) {
     }
   });
   await Promise.all(workers);
-  if (rateLimited || (signatures.length >= 25 && failures / signatures.length > 0.4)) {
+  if (rateLimited || (signatures.length > 0 && failures / signatures.length > 0.4)) {
     throw lastError instanceof Error ? lastError : new Error("RPC transaction history requests failed.");
   }
   return { transactions, truncated };
