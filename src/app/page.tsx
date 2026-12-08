@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Copy, Sparkles, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Copy, Sparkles, Wallet, Zap, RefreshCw, AlertTriangle } from "lucide-react";
+import { getCachedResult, saveCachedResult, CACHE_TTL_MS } from "../lib/cache";
+import type { WrappedResult } from "../lib/types";
 
 const sampleWallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosg8Q";
+const MONTH_LABELS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 
 const chapters = [
   { eyebrow: "01 / THE YEAR IN NUMBERS", title: "You kept the network busy.", body: "A little swap here. A little mint there. You were not exactly sitting still.", stat: "1,435", label: "transactions", detail: "+18% from last year", tone: "lime" },
@@ -18,24 +21,50 @@ export default function Home() {
   const [demoOpen, setDemoOpen] = useState(false);
   const [chapter, setChapter] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [analysis, setAnalysis] = useState<WrappedResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [cacheLabel, setCacheLabel] = useState("");
 
   function isValidSolanaAddress(value: string) {
     return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value.trim());
   }
 
+  async function runAnalysis(forceRefresh = false) {
+    const wallet = address.trim();
+    setNotice("");
+    if (!wallet) { setError("Add a Solana wallet address first."); return; }
+    if (!isValidSolanaAddress(wallet)) { setError("That address doesn't look right. Check it and try again."); return; }
+    setError("");
+    setLoading(true);
+    try {
+      const cached = await getCachedResult(wallet);
+      if (!forceRefresh && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+        setAnalysis(cached.result);
+        setCacheLabel("Loaded from this device · " + new Date(cached.cachedAt).toLocaleString());
+        setNotice("Your Wrapped was loaded from this device. No blockchain request needed.");
+        return;
+      }
+      if (cached) setAnalysis(cached.result);
+      const response = await fetch("/api/analyze", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address: wallet, refresh: forceRefresh }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Could not analyze this wallet.");
+      const result = payload as WrappedResult;
+      setAnalysis(result);
+      await saveCachedResult(wallet, result);
+      setCacheLabel("Saved on this device · " + new Date().toLocaleString());
+      setNotice("Your 2026 Solana Wrapped is ready.");
+    } catch (cause) {
+      if (analysis) setNotice("Could not refresh right now. Showing your last saved Wrapped.");
+      else setError(cause instanceof Error ? cause.message : "Wallet analysis failed. Try again.");
+    } finally { setLoading(false); }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice("");
-    if (!address.trim()) {
-      setError("Add a Solana wallet address first.");
-      return;
-    }
-    if (!isValidSolanaAddress(address)) {
-      setError("That address doesn't look right. Check it and try again.");
-      return;
-    }
-    setError("");
-    setNotice("Your wallet address looks valid. Live wallet analysis is coming next.");
+    void runAnalysis();
   }
 
   async function copyAddress() {
@@ -79,18 +108,41 @@ export default function Home() {
               <input
                 id="wallet-address"
                 value={address}
-                onChange={(event) => { setAddress(event.target.value); setError(""); setNotice(""); }}
+                onChange={(event) => { setAddress(event.target.value); setError(""); setNotice(""); setAnalysis(null); }}
                 placeholder="Paste wallet address"
                 autoComplete="off"
                 spellCheck={false}
                 aria-describedby={error ? "wallet-error" : notice ? "wallet-notice" : "wallet-hint"}
               />
-              <button type="submit" className="submit-button">Unwrap my year <ChevronRight size={17} /></button>
+              <button type="submit" className="submit-button" disabled={loading}>{loading ? <><RefreshCw size={15} className="spin" /> Analyzing wallet…</> : <>Unwrap my year <ChevronRight size={17} /></>}</button>
             </div>
             {error && <p className="form-message error" id="wallet-error">{error}</p>}
             {notice && <p className="form-message success" id="wallet-notice">{notice}</p>}
             {!error && !notice && <p className="form-hint" id="wallet-hint">Public wallet address only. No connection needed.</p>}
           </form>
+
+          {analysis && (
+            <section className="analysis-result" aria-live="polite">
+              <div className="analysis-topline">
+                <div><span className="eyebrow-line" /> YOUR 2026 WALLET RECAP</div>
+                <button className="refresh-button" onClick={() => void runAnalysis(true)} disabled={loading}>
+                  <RefreshCw size={13} className={loading ? "spin" : ""} /> Refresh
+                </button>
+              </div>
+              <div className="analysis-stats">
+                <div><strong>{analysis.transactionCount.toLocaleString()}</strong><span>TRANSACTIONS</span></div>
+                <div><strong>{analysis.activeDays.toLocaleString()}</strong><span>ACTIVE DAYS</span></div>
+                <div><strong>{analysis.totalFeesSol.toFixed(4)}</strong><span>FEES · SOL</span></div>
+              </div>
+              <div className="analysis-months">
+                <div className="analysis-months-head"><span>ACTIVITY THROUGH THE YEAR</span><span>{analysis.busiestMonth ? "PEAK · " + analysis.busiestMonth.toUpperCase() : "NO ACTIVITY FOUND"}</span></div>
+                <div className="analysis-bars">{analysis.monthlyActivity.map((count, index) => <div key={index} title={MONTH_LABELS[index] + ": " + count + " transactions"}><i style={{ height: Math.max(3, (count / Math.max(1, ...analysis.monthlyActivity)) * 100) + "%" }} /><small>{MONTH_LABELS[index]}</small></div>)}</div>
+              </div>
+              {analysis.topActivityTypes.length > 0 && <div className="analysis-types"><span>TOP ACTIVITY</span>{analysis.topActivityTypes.slice(0, 3).map((item) => <b key={item.name}>{item.name.replaceAll("_", " ").toLowerCase()} <i>{item.count}</i></b>)}</div>}
+              {analysis.warnings.length > 0 && <div className="analysis-warning"><AlertTriangle size={14} /> <span>{analysis.warnings[0]}</span></div>}
+              <div className="analysis-foot"><span>{analysis.source} · {cacheLabel}</span><span>{analysis.truncated ? "PARTIAL HISTORY" : "2026 DATA"}</span></div>
+            </section>
+          )}
 
           <button className="example-link" onClick={() => { setDemoOpen(true); setChapter(0); }}>
             <span className="example-play">↗</span> See an example <span className="link-arrow">→</span>
