@@ -1,243 +1,97 @@
 "use client";
+import {useEffect,useMemo,useRef,useState,type FormEvent,type TouchEvent} from "react";
+import {ArrowLeft,ArrowRight,Check,X} from "lucide-react";
+import {getCachedResult,saveCachedResult,CACHE_TTL_MS} from "../lib/cache";
+import type {WrappedResult} from "../lib/types";
 
-import { useState, type FormEvent } from "react";
-import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Copy, Sparkles, Wallet, Zap, RefreshCw, AlertTriangle } from "lucide-react";
-import { getCachedResult, saveCachedResult, CACHE_TTL_MS } from "../lib/cache";
-import type { WrappedResult } from "../lib/types";
-
-const sampleWallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosg8Q";
-const MONTH_LABELS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
-
-const chapters = [
-  { eyebrow: "01 / THE YEAR IN NUMBERS", title: "You kept the network busy.", body: "A little swap here. A little mint there. You were not exactly sitting still.", stat: "1,435", label: "transactions", detail: "+18% from last year", tone: "lime" },
-  { eyebrow: "02 / YOUR INNER CIRCLE", title: "You had your regulars.", body: "These are the wallets you crossed paths with the most.", stat: "03", label: "frequent connections", detail: "Your on-chain familiar faces", tone: "violet" },
-  { eyebrow: "03 / YOUR SOLANA PERSONALITY", title: "The Explorer.", body: "New protocols, new corners, same curiosity. You like to see what is out there.", stat: "EXPLORER", label: "your 2026 energy", detail: "Curiosity looks good on-chain.", tone: "lime" },
+const MONTHS=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+type Row={name:string;value:string};
+type Slide={id:string;eyebrow:string;kicker:string;headline:string;sub:string;bg:string;fg:string;accent:string;kind?:"intro"|"value"|"bars"|"ranks"|"dates"|"summary";value?:string;label?:string;rows?:Row[];bars?:number[];note?:string};
+const short=(s:string)=>s.length>16?s.slice(0,6)+"…"+s.slice(-6):s;
+const date=(s:string|null)=>s?new Date(s).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}):"—";
+function makeSlides(d:WrappedResult):Slide[]{
+ const paper="#f4efe6",ink="#121212",green="#39ff14",indigo="#1c1160",violet="#4a2fd0",night="#0d0a1f",has=d.transactionCount>0;
+ const a:Slide[]=[{id:"intro",eyebrow:"SOLANA WRAPPED / 2026",kicker:"YOUR YEAR ON SOLANA",headline:"A year in motion.",sub:short(d.address),bg:indigo,fg:paper,accent:green,kind:"intro",label:"YOUR WALLET"}];
+ if(has)a.push({id:"transactions",eyebrow:"01 / THE YEAR IN NUMBERS",kicker:"YOU MADE MOVES.",headline:d.transactionCount.toLocaleString(),sub:"Transactions recorded on Solana in 2026.",bg:paper,fg:ink,accent:violet,kind:"value",value:d.transactionCount.toLocaleString(),label:"TRANSACTIONS"});
+ if(d.activeDays>0)a.push({id:"days",eyebrow:"02 / SHOWING UP",kicker:"CONSISTENCY LOOKS GOOD ON YOU.",headline:d.activeDays.toLocaleString(),sub:"Different days. Different moves. You kept showing up.",bg:indigo,fg:paper,accent:green,kind:"value",value:d.activeDays.toLocaleString(),label:"ACTIVE DAYS"});
+ if(d.monthlyActivity.length===12&&d.monthlyActivity.some(x=>x>0))a.push({id:"months",eyebrow:"03 / YOUR YEAR IN MOTION",kicker:"SOME MONTHS WERE BUSIER.",headline:(d.busiestMonth||"YOUR ACTIVITY").toUpperCase(),sub:d.busiestMonth?"That was your busiest month on-chain.":"Your recorded activity, month by month.",bg:green,fg:ink,accent:violet,kind:"bars",bars:d.monthlyActivity,label:"TRANSACTIONS BY MONTH"});
+ if(d.topActivityTypes.length){const rpc=/rpc/i.test(d.source);a.push({id:"types",eyebrow:"04 / YOUR ON-CHAIN HABITS",kicker:rpc?"PROGRAMS YOU INTERACTED WITH.":"YOU HAD YOUR GO-TO MOVES.",headline:rpc?"Your regular programs.":"Your transaction mix.",sub:rpc?"Most frequently invoked programs in the available RPC history.":"Transaction types that appeared most in your available history.",bg:violet,fg:paper,accent:green,kind:"ranks",rows:d.topActivityTypes.slice(0,5).map(x=>({name:x.name.replaceAll("_"," ").toLowerCase(),value:x.count.toLocaleString()}))});}
+ if(d.frequentWallets.length)a.push({id:"circle",eyebrow:"05 / YOUR INNER CIRCLE",kicker:"YOU HAD YOUR REGULARS.",headline:"Familiar faces.",sub:"The wallets you interacted with most often in enhanced transaction history.",bg:indigo,fg:paper,accent:green,kind:"ranks",rows:d.frequentWallets.slice(0,5).map(x=>({name:short(x.address),value:x.interactions.toLocaleString()+" interactions"}))});
+ if(d.totalFeesSol>0)a.push({id:"fees",eyebrow:"06 / THE NETWORK TAB",kicker:"EVERY MOVE HAS A NETWORK FEE.",headline:d.totalFeesSol.toFixed(6),sub:"SOL paid in transaction fees across the activity included in this Wrapped.",bg:paper,fg:ink,accent:violet,kind:"value",value:d.totalFeesSol.toFixed(6),label:"SOL IN NETWORK FEES"});
+ if(d.firstActivity||d.lastActivity)a.push({id:"timeline",eyebrow:"07 / FROM FIRST TO LATEST",kicker:"YOUR YEAR HAD A STARTING POINT.",headline:"The timeline.",sub:"The first and latest activity dates visible in the available 2026 history.",bg:night,fg:paper,accent:green,kind:"dates",rows:[{name:"FIRST ACTIVITY",value:date(d.firstActivity)},{name:"LATEST ACTIVITY",value:date(d.lastActivity)}]});
+ a.push({id:"summary",eyebrow:"08 / YOUR SOLANA WRAPPED",kicker:"THAT WAS YOUR 2026.",headline:has?"You were on-chain.":"A quiet year on-chain.",sub:has?"Your year, told by the activity your wallet actually recorded.":"No transactions were found in the available 2026 history for this wallet.",bg:green,fg:ink,accent:violet,kind:"summary",rows:[...(has?[{name:"TRANSACTIONS",value:d.transactionCount.toLocaleString()}]:[]),...(d.activeDays>0?[{name:"ACTIVE DAYS",value:d.activeDays.toLocaleString()}]:[]),...(d.busiestMonth?[{name:"BUSIEST MONTH",value:d.busiestMonth}]:[])],note:d.truncated?"PARTIAL HISTORY · SCAN LIMIT REACHED":d.source});
+ return a;
+}
+const examples:Slide[]=[
+ {id:"ex1",eyebrow:"SOLANA WRAPPED / EXAMPLE",kicker:"YOUR YEAR ON SOLANA",headline:"A year in motion.",sub:"A preview of the story format. No wallet metrics are shown.",bg:"#1c1160",fg:"#f4efe6",accent:"#39ff14",kind:"intro",label:"STORY PREVIEW"},
+ {id:"ex2",eyebrow:"THE YEAR IN NUMBERS",kicker:"YOUR ON-CHAIN ACTIVITY.",headline:"Your transactions.",sub:"Your real transaction total appears here after your wallet is analyzed.",bg:"#f4efe6",fg:"#121212",accent:"#4a2fd0",kind:"value",value:"—",label:"TRANSACTIONS"},
+ {id:"ex3",eyebrow:"YOUR INNER CIRCLE",kicker:"THE WALLETS YOU CROSSED PATHS WITH.",headline:"Familiar faces.",sub:"Counterparty stories appear only when enhanced transaction data supports them.",bg:"#4a2fd0",fg:"#f4efe6",accent:"#39ff14",kind:"ranks",rows:[{name:"Wallet addresses",value:"From your data"}]}
 ];
 
-export default function Home() {
-  const [address, setAddress] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [demoOpen, setDemoOpen] = useState(false);
-  const [chapter, setChapter] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const [analysis, setAnalysis] = useState<WrappedResult | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [cacheLabel, setCacheLabel] = useState("");
-
-  function isValidSolanaAddress(value: string) {
-    return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value.trim());
-  }
-
-  async function runAnalysis(forceRefresh = false) {
-    const wallet = address.trim();
-    setNotice("");
-    if (!wallet) { setError("Add a Solana wallet address first."); return; }
-    if (!isValidSolanaAddress(wallet)) { setError("That address doesn't look right. Check it and try again."); return; }
-    setError("");
-    setLoading(true);
-    let fallbackAvailable = false;
-    try {
-      const cached = await getCachedResult(wallet);
-      if (!forceRefresh && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
-        setAnalysis(cached.result);
-        setCacheLabel("Loaded from this device · " + new Date(cached.cachedAt).toLocaleString());
-        setNotice("Your Wrapped was loaded from this device. No blockchain request needed.");
-        return;
-      }
-      if (cached) { setAnalysis(cached.result); setCacheLabel("Cached on this device · " + new Date(cached.cachedAt).toLocaleString()); fallbackAvailable = true; }
-      const response = await fetch("/api/analyze", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ address: wallet, refresh: forceRefresh }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Could not analyze this wallet.");
-      const result = payload as WrappedResult;
-      setAnalysis(result);
-      const savedLocally = await saveCachedResult(wallet, result);
-      setCacheLabel(savedLocally ? "Saved on this device · " + new Date().toLocaleString() : "Local browser cache unavailable");
-      setNotice("Your 2026 Solana Wrapped is ready.");
-    } catch (cause) {
-      if (fallbackAvailable) setNotice("Could not refresh right now. Showing your last saved Wrapped.");
-      else setError(cause instanceof Error ? cause.message : "Wallet analysis failed. Try again.");
-    } finally { setLoading(false); }
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void runAnalysis();
-  }
-
-  async function copyAddress() {
-    try {
-      await navigator.clipboard.writeText(sampleWallet);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  const activeChapter = chapters[chapter];
-
-  return (
-    <main className="site-shell">
-      <div className="ambient ambient-one" />
-      <div className="ambient ambient-two" />
-      <header className="topbar">
-        <a className="wordmark" href="#" aria-label="Solana Wrapped home">
-          <span className="brand-mark"><i /><i /><i /></span>
-          <span>solana <b>wrapped</b></span>
-          <span className="year-pill">2026</span>
-        </a>
-        <div className="topbar-right">
-          <span className="edition-dot" />
-          <span>THE YEAR IN CHAIN</span>
-        </div>
-      </header>
-
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow"><span className="eyebrow-line" /> YOUR ON-CHAIN YEARBOOK</div>
-          <h1>Your 2026 on<br /><span>Solana, wrapped.</span></h1>
-          <p className="hero-lede">Every swap. Every mint. Every late-night transaction. Let’s see what your wallet got up to this year.</p>
-
-          <form className="lookup-form" onSubmit={handleSubmit} noValidate>
-            <label htmlFor="wallet-address">YOUR SOLANA WALLET</label>
-            <div className="input-row">
-              <Wallet size={18} strokeWidth={1.8} />
-              <input
-                id="wallet-address"
-                value={address}
-                onChange={(event) => { setAddress(event.target.value); setError(""); setNotice(""); setAnalysis(null); }}
-                placeholder="Paste wallet address"
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby={error ? "wallet-error" : notice ? "wallet-notice" : "wallet-hint"}
-              />
-              <button type="submit" className="submit-button" disabled={loading}>{loading ? <><RefreshCw size={15} className="spin" /> Analyzing wallet…</> : <>Unwrap my year <ChevronRight size={17} /></>}</button>
-            </div>
-            {error && <p className="form-message error" id="wallet-error">{error}</p>}
-            {notice && <p className="form-message success" id="wallet-notice">{notice}</p>}
-            {!error && !notice && <p className="form-hint" id="wallet-hint">Public wallet address only. No connection needed.</p>}
-          </form>
-
-          {analysis && (
-            <section className="analysis-result" aria-live="polite">
-              <div className="analysis-topline">
-                <div><span className="eyebrow-line" /> YOUR 2026 WALLET RECAP</div>
-                <button className="refresh-button" onClick={() => void runAnalysis(true)} disabled={loading}>
-                  <RefreshCw size={13} className={loading ? "spin" : ""} /> Refresh
-                </button>
-              </div>
-              <div className="analysis-stats">
-                <div><strong>{analysis.transactionCount.toLocaleString()}</strong><span>TRANSACTIONS</span></div>
-                <div><strong>{analysis.activeDays.toLocaleString()}</strong><span>ACTIVE DAYS</span></div>
-                <div><strong>{analysis.totalFeesSol.toFixed(4)}</strong><span>FEES · SOL</span></div>
-              </div>
-              <div className="analysis-months">
-                <div className="analysis-months-head"><span>ACTIVITY THROUGH THE YEAR</span><span>{analysis.busiestMonth ? "PEAK · " + analysis.busiestMonth.toUpperCase() : "NO ACTIVITY FOUND"}</span></div>
-                <div className="analysis-bars">{analysis.monthlyActivity.map((count, index) => <div key={index} title={MONTH_LABELS[index] + ": " + count + " transactions"}><i style={{ height: Math.max(3, (count / Math.max(1, ...analysis.monthlyActivity)) * 100) + "%" }} /><small>{MONTH_LABELS[index]}</small></div>)}</div>
-              </div>
-              {analysis.topActivityTypes.length > 0 && <div className="analysis-types"><span>TOP ACTIVITY</span>{analysis.topActivityTypes.slice(0, 3).map((item) => <b key={item.name}>{item.name.replaceAll("_", " ").toLowerCase()} <i>{item.count}</i></b>)}</div>}
-              {analysis.frequentWallets.length > 0 && <div className="analysis-counterparties"><span>YOUR INNER CIRCLE</span>{analysis.frequentWallets.slice(0, 3).map((wallet) => <div key={wallet.address}><code>{wallet.address.slice(0, 5)}…{wallet.address.slice(-5)}</code><b>{wallet.interactions} interactions</b></div>)}</div>}
-              {(analysis.firstActivity || analysis.lastActivity) && <div className="analysis-dates"><span>FIRST ACTIVITY <b>{analysis.firstActivity ? new Date(analysis.firstActivity).toLocaleDateString() : "—"}</b></span><span>LATEST ACTIVITY <b>{analysis.lastActivity ? new Date(analysis.lastActivity).toLocaleDateString() : "—"}</b></span></div>}
-              {analysis.warnings.length > 0 && <div className="analysis-warning"><AlertTriangle size={14} /> <span>{analysis.warnings[0]}</span></div>}
-              <div className="analysis-foot"><span>{analysis.source} · {cacheLabel}</span><span>{analysis.truncated ? "PARTIAL HISTORY" : "2026 DATA"}</span></div>
-            </section>
-          )}
-
-          <button className="example-link" onClick={() => { setDemoOpen(true); setChapter(0); }}>
-            <span className="example-play">↗</span> See an example <span className="link-arrow">→</span>
-          </button>
-          <div className="privacy-note"><span className="privacy-check"><Check size={11} /></span> No login, no wallet connection, no seed phrase. Ever.</div>
-        </div>
-
-        <div className="hero-art" aria-label="Abstract Solana-inspired orbit illustration">
-          <div className="orbit orbit-a" />
-          <div className="orbit orbit-b" />
-          <div className="orbit orbit-c" />
-          <div className="orbit-core">
-            <div className="core-glow" />
-            <div className="sol-symbol"><span /><span /><span /></div>
-            <div className="core-caption">ON-CHAIN<br />ALL YEAR</div>
-          </div>
-          <div className="float-chip chip-top"><span className="chip-icon">↗</span><span><b>1,435</b><small>transactions</small></span></div>
-          <div className="float-chip chip-bottom"><span className="chip-icon purple">◎</span><span><b>17 protocols</b><small>explored this year</small></span></div>
-          <div className="orbit-point point-one" />
-          <div className="orbit-point point-two" />
-          <div className="orbit-point point-three" />
-          <div className="art-index">SW / 026</div>
-        </div>
-      </section>
-
-      <section className="proof-strip">
-        <div className="proof-item"><span className="proof-icon"><Zap size={15} /></span><span>MADE FOR SOLANA</span></div>
-        <div className="proof-separator" />
-        <div className="proof-item"><span className="proof-icon"><Wallet size={15} /></span><span>ANY SOLANA WALLET</span></div>
-        <div className="proof-separator" />
-        <div className="proof-item"><span className="proof-icon"><Sparkles size={15} /></span><span>JUST YOUR PUBLIC ACTIVITY</span></div>
-      </section>
-
-      <section className="preview-section" id="example">
-        <div className="section-heading">
-          <div><div className="eyebrow"><span className="eyebrow-line" /> A LITTLE SNEAK PEEK</div><h2>Here’s what your year<br />could look like.</h2></div>
-          <p>Real activity. A little personality.<br />One very shareable recap.</p>
-        </div>
-        <div className="preview-grid">
-          <div className="preview-card preview-card-dark">
-            <div className="card-topline"><span>YOUR YEAR IN NUMBERS</span><span className="card-number">01 / 03</span></div>
-            <div className="big-stat">1,435<span>txs</span></div>
-            <p>You made moves. <span>1,435 times, actually.</span></p>
-            <div className="activity-bars"><i style={{height:"28%"}}/><i style={{height:"44%"}}/><i style={{height:"36%"}}/><i style={{height:"65%"}}/><i style={{height:"52%"}}/><i style={{height:"78%"}}/><i style={{height:"48%"}}/><i style={{height:"92%"}}/><i style={{height:"70%"}}/><i style={{height:"100%"}}/><i style={{height:"62%"}}/><i style={{height:"84%"}}/></div>
-            <div className="bars-labels"><span>JAN</span><span>DEC</span></div>
-          </div>
-          <div className="preview-card preview-card-lime">
-            <div className="card-topline"><span>YOUR ON-CHAIN PERSONALITY</span><span className="card-number">03 / 03</span></div>
-            <div className="personality-stamp"><span>THE</span><b>EXPLORER</b><Sparkles size={24} /></div>
-            <p>Curious by nature.<br />On-chain by choice.</p>
-            <div className="stamp-orbit"><span /><span /><span /></div>
-          </div>
-          <div className="preview-card preview-card-violet">
-            <div className="card-topline"><span>YOUR INNER CIRCLE</span><span className="card-number">02 / 03</span></div>
-            <div className="circle-stack"><span>7x</span><span>9q</span><span>4m</span></div>
-            <div className="circle-title">Your usual suspects.</div>
-            <p>Three wallets kept<br />showing up.</p>
-            <div className="circle-foot">3 FREQUENT CONNECTIONS</div>
-          </div>
-        </div>
-        <div className="preview-disclaimer">EXAMPLE DATA FOR PREVIEW PURPOSES ONLY</div>
-      </section>
-
-      <section className="bottom-cta">
-        <div className="bottom-orb"><div className="sol-symbol"><span /><span /><span /></div></div>
-        <div><div className="eyebrow"><span className="eyebrow-line" /> YOUR YEAR IS WAITING</div><h2>Go on. Take a look<br />at your 2026.</h2></div>
-        <button className="bottom-button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Unwrap your year <ArrowUpRight size={18} /></button>
-      </section>
-
-      <footer className="footer">
-        <a className="wordmark footer-brand" href="#"><span className="brand-mark"><i /><i /><i /></span><span>solana <b>wrapped</b></span></a>
-        <p>Made for the people who make Solana move.</p>
-        <span className="footer-note">AN INDEPENDENT COMMUNITY PROJECT · NOT AFFILIATED WITH SOLANA</span>
-      </footer>
-
-      {demoOpen && (
-        <div className="demo-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDemoOpen(false); }}>
-          <section className="demo-modal" role="dialog" aria-modal="true" aria-labelledby="demo-title">
-            <div className="demo-modal-head"><span>THE 2026 RECAP / EXAMPLE</span><button onClick={() => setDemoOpen(false)} aria-label="Close example">×</button></div>
-            <div className="demo-progress">{chapters.map((item, index) => <button key={item.eyebrow} aria-label={`Show chapter ${index + 1}`} className={index === chapter ? "active" : ""} onClick={() => setChapter(index)} />)}</div>
-            <div className={`demo-content ${activeChapter.tone}`}>
-              <span className="demo-eyebrow">{activeChapter.eyebrow}</span>
-              <h2 id="demo-title">{activeChapter.title}</h2>
-              <p>{activeChapter.body}</p>
-              <div className="demo-stat">{activeChapter.stat}</div>
-              <div className="demo-label">{activeChapter.label}</div>
-              <div className="demo-detail">{activeChapter.detail}</div>
-            </div>
-            <div className="demo-modal-foot"><button className="copy-demo" onClick={copyAddress}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied example address" : "Copy example address"}</button><div className="demo-controls"><span>{chapter + 1} / {chapters.length}</span><button onClick={() => setChapter((chapter + 1) % chapters.length)} aria-label="Next chapter"><ArrowDownRight size={18} /></button></div></div>
-          </section>
-        </div>
-      )}
-    </main>
-  );
+export default function Home(){
+ const [address,setAddress]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[analysis,setAnalysis]=useState<WrappedResult|null>(null),[loading,setLoading]=useState(false),[storyOpen,setStoryOpen]=useState(false),[example,setExample]=useState(false),[index,setIndex]=useState(0);
+ const touch=useRef<{x:number;y:number}|null>(null);
+ const live=useMemo(()=>analysis?makeSlides(analysis):[],[analysis]),slides=example?examples:live,active=slides[index];
+ async function run(force=false){
+  const wallet=address.trim();setNotice("");
+  if(!wallet){setError("Enter a Solana wallet address.");return;}
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)){setError("That address doesn't look right. Check it and try again.");return;}
+  setError("");setLoading(true);let fallback=false;
+  try{
+   const cached=await getCachedResult(wallet);
+   if(!force&&cached&&Date.now()-cached.cachedAt<CACHE_TTL_MS){setAnalysis(cached.result);setIndex(0);setExample(false);setStoryOpen(true);setNotice("Your Wrapped was loaded from this device.");return;}
+   if(cached){setAnalysis(cached.result);fallback=true;}
+   const response=await fetch("/api/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({address:wallet,refresh:force})});
+   const payload=await response.json();if(!response.ok)throw new Error(payload.error||"Could not analyze this wallet.");
+   const result=payload as WrappedResult;setAnalysis(result);await saveCachedResult(wallet,result);setIndex(0);setExample(false);setStoryOpen(true);setNotice("Your 2026 Solana Wrapped is ready.");
+  }catch(cause){if(fallback){setIndex(0);setExample(false);setStoryOpen(true);setNotice("Could not refresh right now. Showing your last saved Wrapped.");}else setError(cause instanceof Error?cause.message:"Wallet analysis failed. Try again.");}
+  finally{setLoading(false);}
+ }
+ function close(){setStoryOpen(false);setExample(false);}
+ function next(){if(index>=slides.length-1){close();return;}setIndex(i=>i+1);}
+ function prev(){setIndex(i=>Math.max(0,i-1));}
+ function openExample(){setExample(true);setIndex(0);setStoryOpen(true);}
+ function onTouchStart(e:TouchEvent<HTMLDivElement>){const t=e.touches[0];touch.current={x:t.clientX,y:t.clientY};}
+ function onTouchEnd(e:TouchEvent<HTMLDivElement>){if(!touch.current)return;const t=e.changedTouches[0],dx=t.clientX-touch.current.x,dy=t.clientY-touch.current.y;touch.current=null;if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)){dx<0?next():prev();}}
+ useEffect(()=>{if(!storyOpen||!active||index===slides.length-1)return;const timer=window.setTimeout(()=>setIndex(i=>i+1),5000);return()=>window.clearTimeout(timer);},[storyOpen,index,slides.length,active]);
+ useEffect(()=>{if(!storyOpen)return;const old=document.body.style.overflow;document.body.style.overflow="hidden";const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close();if(e.key==="ArrowRight"||e.key===" "){e.preventDefault();setIndex(i=>Math.min(slides.length-1,i+1));}if(e.key==="ArrowLeft"){e.preventDefault();setIndex(i=>Math.max(0,i-1));}};window.addEventListener("keydown",key);return()=>{document.body.style.overflow=old;window.removeEventListener("keydown",key);};});
+ function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();void run();}
+ return <main className="landing">
+  <div className="chrome-bg landing-chrome" aria-hidden="true"><div/></div>
+  <section className="landing-main">
+   <a className="built-by" href="#about" onClick={e=>e.preventDefault()}>Made for <b>Solana</b></a>
+   <h1 className="hero-title"><span className="line"><span>Your 2026</span></span><span className="line"><span>on Solana,</span></span><span className="line"><span><em className="pop-word">wrapped.</em></span></span></h1>
+   <div className="hero-panel">
+    <p className="hero-sub">Enter your wallet and find out <span className="rotator"><span className="rot-item">what your year looked like.</span></span></p>
+    <form className="handle-form-wrap" onSubmit={submit} noValidate>
+     <div className="handle-form"><span className="at" aria-hidden="true">◎</span><input aria-label="Your Solana wallet address" value={address} onChange={e=>{setAddress(e.target.value);setError("");setNotice("");}} placeholder="Your Solana wallet address" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-invalid={!!error}/><button type="submit" disabled={loading}>{loading?"Reading your wallet…":"Unwrap my year"}</button></div>
+     <p className="form-error" role="alert">{error}</p>{notice?<p className="form-note" role="status">{notice}</p>:<p className="form-note">No login, no wallet connection, no seed phrase. Ever.</p>}
+    </form>
+    <button className="demo-link" type="button" onClick={openExample}>See an example →</button>
+   </div>
+   <a className="previews" href="#example" aria-label="Preview the Solana Wrapped story" onClick={e=>{e.preventDefault();openExample();}}>
+    <div className="pcard p1" style={{background:"#F4EFE6",color:"#121212"}}><div className="pcard-bars"><i className="on"/><i className="on"/><i/><i/><i/><i/></div><div className="pcard-disc at-bl"><span className="dot-disc purple-disc"/></div><div className="pcard-body"><p className="pk">Your year on Solana</p><p className="pbig">2026</p><p className="psub">Every move, in one story.</p></div></div>
+    <div className="pcard p2" style={{background:"#1C1160",color:"#F4EFE6"}}><div className="pcard-bars"><i className="on"/><i className="on"/><i className="on"/><i/><i/><i/></div><div className="chrome-bg slide-chrome"><div/></div><div className="pcard-body"><p className="pk">Your on-chain activity</p><p className="prank first"><span>◎</span>Transactions</p><p className="prank"><span>↗</span>Activity days</p><p className="prank"><span>◌</span>Wallet connections</p></div></div>
+    <div className="pcard p3" style={{background:"#39FF14",color:"#121212"}}><div className="pcard-bars"><i className="on"/><i className="on"/><i className="on"/><i className="on"/><i className="on"/><i/></div><div className="pcard-disc at-tr"><span className="dot-disc ink-disc"/></div><div className="pcard-body"><p className="pk">Your 2026 story</p><p className="pmid">On-chain.</p><p className="psub">Only what your wallet reveals.</p></div></div>
+   </a>
+  </section>
+  <footer className="landing-foot" id="about"><p className="foot-pitch"><span>Your year, seen differently.</span> <span>Made for the people who make Solana move.</span></p><p className="foot-fine"><span>Public wallet activity only</span> · <span>Not affiliated with Solana or the Solana Foundation</span></p></footer>
+  {storyOpen&&active&&<div className="story-shell"><div className="story" style={{"--from":active.bg,"--fg":active.fg,"--accent":active.accent} as React.CSSProperties} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+   <div className="progress" aria-label={"Story card "+(index+1)+" of "+slides.length}>{slides.map((s,i)=><span key={s.id} className={i<index?"done":i===index?"active":""}><i key={s.id+"-"+index}/></span>)}</div>
+   <div className="story-top"><span className="story-brand">SOLANA <b>WRAPPED</b></span><button className="story-close" onClick={close} aria-label="Close story"><X size={19}/></button></div>
+   <section className={"slide"+(active.kind==="intro"?" chrome":"")} key={active.id}>
+    {active.kind==="intro"&&<div className="chrome-bg shell-chrome"><div/></div>}
+    <p className="kicker rise" style={{"--delay":".4s"} as React.CSSProperties}>{active.kicker}</p><p className={"big rise"+(active.headline.length>16?" mid":"")} style={{"--delay":".55s"} as React.CSSProperties}>{active.headline}</p><p className="sub rise" style={{"--delay":".75s"} as React.CSSProperties}>{active.sub}</p>
+    {active.kind==="intro"&&<span className="chip rise" style={{"--delay":".9s"} as React.CSSProperties}>{active.label}</span>}
+    {active.kind==="value"&&<div className="story-value rise" style={{"--delay":".9s"} as React.CSSProperties}><strong>{active.value}</strong><span>{active.label}</span></div>}
+    {active.kind==="bars"&&active.bars&&<div className="story-chart rise" style={{"--delay":".9s"} as React.CSSProperties}><div className="bars">{active.bars.map((v,i)=><div key={MONTHS[i]} className={v===Math.max(...active.bars!)?"peak":""} style={{height:Math.max(3,v/Math.max(1,...active.bars!)*100)+"%"}}/>)}</div><div className="bar-labels">{MONTHS.map(m=><span key={m}>{m}</span>)}</div><span className="chart-caption">{active.label}</span></div>}
+    {active.kind==="ranks"&&active.rows&&<ol className="rank-list rise" style={{"--delay":".9s"} as React.CSSProperties}>{active.rows.map((r,i)=><li key={r.name} className={i===0?"first":""}><span className="rank-num">{i+1}</span><span className="rank-name">{r.name}</span><span className="rank-count">{r.value}</span></li>)}</ol>}
+    {active.kind==="dates"&&active.rows&&<div className="date-list rise" style={{"--delay":".9s"} as React.CSSProperties}>{active.rows.map(r=><div key={r.name}><span>{r.name}</span><b>{r.value}</b></div>)}</div>}
+    {active.kind==="summary"&&<div className="summary-card rise" style={{"--delay":".9s"} as React.CSSProperties}><div className="summary-persona">YOUR YEAR<br/>ON SOLANA</div><div className="summary-grid">{(active.rows||[]).map(r=><div className="stat" key={r.name}><span>{r.name}</span><b>{r.value}</b></div>)}</div><div className="summary-brand"><p>{short(analysis?.address||"")}</p><p>{active.note}</p></div></div>}
+    {active.kind!=="summary"&&analysis?.truncated&&!example&&<p className="footnote">PARTIAL HISTORY · SCAN LIMIT REACHED</p>}
+   </section>
+   <button className="story-hit story-hit-left" onClick={prev} aria-label="Previous story card"/><button className="story-hit story-hit-right" onClick={next} aria-label="Next story card"/>
+   <div className="story-bottom"><span>{index+1} / {slides.length}</span><span>TAP TO CONTINUE</span><div className="story-actions"><button onClick={prev} disabled={index===0} aria-label="Previous card"><ArrowLeft size={17}/></button><button onClick={next} aria-label={index===slides.length-1?"Close story":"Next card"}>{index===slides.length-1?<Check size={17}/>:<ArrowRight size={17}/>}</button></div></div>
+  </div></div>}
+ </main>;
 }
