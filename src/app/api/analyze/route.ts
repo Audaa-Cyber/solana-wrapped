@@ -158,7 +158,11 @@ async function rpcCall(url: string, method: string, params: unknown[]) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
-  if (body.error) {\n    const error = new Error(body.error.message || "RPC request failed") as Error & { status?: number };\n    if (body.error.code === -32005 || /rate.?limit|too many requests/i.test(error.message)) error.status = 429;\n    throw error;\n  }
+  if (body.error) {
+    const error = new Error(body.error.message || "RPC request failed") as Error & { status?: number };
+    if (body.error.code === -32005 || /rate.?limit|too many requests/i.test(error.message)) error.status = 429;
+    throw error;
+  }
   return body.result;
 }
 
