@@ -158,7 +158,7 @@ async function rpcCall(url: string, method: string, params: unknown[]) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
-  if (body.error) throw new Error(body.error.message || "RPC request failed");
+  if (body.error) {\n    const error = new Error(body.error.message || "RPC request failed") as Error & { status?: number };\n    if (body.error.code === -32005 || /rate.?limit|too many requests/i.test(error.message)) error.status = 429;\n    throw error;\n  }
   return body.result;
 }
 
@@ -184,16 +184,27 @@ async function fetchRpcTransactions(address: string, url: string) {
 
   const transactions: Record<string, unknown>[] = [];
   let cursor = 0;
+  let failures = 0;
+  let lastError: unknown;
+  let rateLimited = false;
   const workers = Array.from({ length: 8 }, async () => {
-    while (cursor < signatures.length) {
+    while (cursor < signatures.length && !rateLimited) {
       const item = signatures[cursor++];
       try {
         const tx = await rpcCall(url, "getTransaction", [item.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }]);
         if (tx) transactions.push(tx as Record<string, unknown>);
-      } catch { /* A missing transaction does not invalidate other history. */ }
+      } catch (error) {
+        failures++;
+        lastError = error;
+        const status = (error as { status?: number })?.status;
+        if (status === 429 || (error instanceof Error && /rate.?limit|too many requests/i.test(error.message))) rateLimited = true;
+      }
     }
   });
   await Promise.all(workers);
+  if (rateLimited || (signatures.length >= 25 && failures / signatures.length > 0.4)) {
+    throw lastError instanceof Error ? lastError : new Error("RPC transaction history requests failed.");
+  }
   return { transactions, truncated };
 }
 
@@ -309,7 +320,7 @@ async function analyze(address: string): Promise<WrappedResult> {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (!rateLimit(ip)) return NextResponse.json({ error: "Too many requests. Please wait a minute and try again." }, { status: 429 });
   let body: { address?: string; refresh?: boolean };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request body." }, { status: 400 }); }
