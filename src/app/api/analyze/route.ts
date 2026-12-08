@@ -31,6 +31,7 @@ const MAX_ACTIVE_ANALYSES = 3;
 const MAX_WAITING_ANALYSES = 12;
 let activeAnalyses = 0;
 const analysisQueue: (() => void)[] = [];
+const providerCooldowns = new Map<string, number>();
 
 async function withAnalysisSlot<T>(work: () => Promise<T>): Promise<T> {
   if (activeAnalyses >= MAX_ACTIVE_ANALYSES) {
@@ -63,7 +64,7 @@ function validAddress(value: string) {
 
 function rateLimit(ip: string) {
   const now = Date.now();
-  const bucket = ipBuckets.get(ip);
+  if (ipBuckets.size > 4000) {\n    for (const [key, value] of ipBuckets) if (value.resetAt <= now) ipBuckets.delete(key);\n  }\n  const bucket = ipBuckets.get(ip);
   if (!bucket || bucket.resetAt <= now) {
     ipBuckets.set(ip, { count: 1, resetAt: now + 60_000 });
     return true;
@@ -80,12 +81,33 @@ async function requestJson(url: string, init?: RequestInit, timeout = 12_000) {
     const response = await fetch(url, { ...init, signal: controller.signal, cache: "no-store" });
     if (!response.ok) {
       const error = new Error(`HTTP ${response.status}`);
-      (error as Error & { status?: number }).status = response.status;
+      const typed = error as Error & { status?: number; retryAfter?: string | null };
+      typed.status = response.status;
+      typed.retryAfter = response.headers.get("retry-after");
       throw error;
     }
     return await response.json();
   } finally {
     clearTimeout(timer);
+  }
+}
+
+function isCoolingDown(name: string) {
+  return (providerCooldowns.get(name) || 0) > Date.now();
+}
+
+function markProviderFailure(name: string, error: unknown) {
+  const typed = error as { status?: number; retryAfter?: string | null };
+  const status = typed?.status || 0;
+  if (status === 429 || status >= 500) {
+    let delay = status === 429 ? 60_000 : 25_000;
+    if (typed.retryAfter) {
+      const seconds = Number(typed.retryAfter);
+      const dateDelay = Date.parse(typed.retryAfter) - Date.now();
+      if (Number.isFinite(seconds)) delay = Math.max(delay, seconds * 1000);
+      else if (Number.isFinite(dateDelay) && dateDelay > 0) delay = Math.max(delay, dateDelay);
+    }
+    providerCooldowns.set(name, Date.now() + Math.min(delay, 10 * 60_000));
   }
 }
 
