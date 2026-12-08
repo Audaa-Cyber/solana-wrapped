@@ -230,11 +230,15 @@ function aggregateEnhanced(address: string, txs: EnhancedTx[], truncated = false
     types.set(type, (types.get(type) || 0) + 1);
     fees += Number(tx.fee || 0);
     for (const transfer of tx.nativeTransfers || []) {
-      const other = transfer.fromUserAccount === address ? transfer.toUserAccount : transfer.fromUserAccount;
+      const other = transfer.fromUserAccount === address
+        ? transfer.toUserAccount
+        : transfer.toUserAccount === address ? transfer.fromUserAccount : undefined;
       if (other && other !== address) wallets.set(other, (wallets.get(other) || 0) + 1);
     }
     for (const transfer of tx.tokenTransfers || []) {
-      const other = transfer.fromUserAccount === address ? transfer.toUserAccount : transfer.fromUserAccount;
+      const other = transfer.fromUserAccount === address
+        ? transfer.toUserAccount
+        : transfer.toUserAccount === address ? transfer.fromUserAccount : undefined;
       if (other && other !== address) wallets.set(other, (wallets.get(other) || 0) + 1);
     }
   }
