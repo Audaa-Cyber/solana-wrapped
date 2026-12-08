@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Copy, ExternalLink, Sparkles, Wallet, Zap } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Copy, Sparkles, Wallet, Zap } from "lucide-react";
 
 const sampleWallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosg8Q";
 
@@ -23,7 +23,7 @@ export default function Home() {
     return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value.trim());
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     if (!address.trim()) {
